@@ -17,7 +17,6 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QToolButton>
 
 #include <algorithm>
@@ -168,7 +167,9 @@ Overview::Overview(Toplevels& toplevels, const Wallpaper& wallpaper, QScreen* sc
     setMouseTracking(true);
     // The windows show through while it opens and closes.
     setAttribute(Qt::WA_TranslucentBackground);
-    m_canvas = new Canvas(this, [this](QPainter& painter) { paint(painter); });
+    // With a picture of every window on each of up to several large screens, smoothing every
+    // pixel is too much for small graphics chips: round shapes are smoothed where they are drawn.
+    m_canvas = new Canvas(this, [this](QPainter& painter) { paint(painter); }, 0);
 
     // Typing anywhere goes to the search field, which hands the keys that move around on to us.
     m_search = new SearchField(this);
@@ -207,10 +208,7 @@ Overview::Overview(Toplevels& toplevels, const Wallpaper& wallpaper, QScreen* sc
         if (isVisible())
             relayout();
     });
-    connect(&m_toplevels, &Toplevels::previewChanged, this, [this] {
-        if (isVisible())
-            relayout();
-    });
+    connect(&m_toplevels, &Toplevels::previewChanged, this, &Overview::previewChanged);
 
     for (QWidget* widget : std::initializer_list<QWidget*> {m_search, m_appsButton, m_grid}) {
         auto* fade = new QGraphicsOpacityEffect(widget);
@@ -244,6 +242,7 @@ Overview::~Overview()
 void Overview::updateLook()
 {
     const auto& colors = tde::theme::colors();
+    m_closeButtons = {};
     m_appsButton->setIcon(
         shell::tintedIcon(u"view-app-grid-symbolic"_s, m_appsButton->iconSize(), devicePixelRatioF(), colors.text));
     // Round, highlighted under the pointer and while the applications are shown.
@@ -403,13 +402,10 @@ void Overview::relayout()
         if (showsWindow(*window))
             windows.push_back(window.get());
     }
-    const qreal ratio = devicePixelRatioF();
     std::vector<QSize> sizes;
     sizes.reserve(windows.size());
-    for (const Toplevel* window : windows) {
-        const QSize size = window->preview.isNull() ? PlaceholderSize : (window->preview.size() / ratio);
-        sizes.push_back(size.isEmpty() ? PlaceholderSize : size);
-    }
+    for (const Toplevel* window : windows)
+        sizes.push_back(layoutSize(*window));
 
     const int titleHeight = fontMetrics().height() + 12;
     const std::vector<QRect> rects = layOut(sizes, area, Spacing, titleHeight);
@@ -425,11 +421,65 @@ void Overview::relayout()
             .preview = preview,
             .title = QRect(preview.left() - Spacing / 2, preview.bottom() + 1, preview.width() + Spacing, titleHeight),
             .closeButton = QRect(closeX, preview.top() - CloseSize / 2, CloseSize, CloseSize),
+            .laidOut = sizes[i],
         });
     }
     if (!std::ranges::any_of(m_slots, [this](const Slot& slot) { return slot.id == m_hovered; }))
         m_hovered = 0;
     redraw();
+}
+
+QSize Overview::layoutSize(const Toplevel& window) const
+{
+    const QSize picture = window.livePreview ? window.livePreview->size() : window.preview.size();
+    const QSize size = picture.isEmpty() ? PlaceholderSize : (picture / devicePixelRatioF());
+    return size.isEmpty() ? PlaceholderSize : size;
+}
+
+void Overview::previewChanged(quint64 id)
+{
+    if (!isVisible())
+        return;
+    // Dragged here from another screen, it is drawn here too, where it is.
+    if (id == m_dropId)
+        redraw();
+    const auto slot = std::ranges::find(m_slots, id, &Slot::id);
+    if (slot == m_slots.end()) {
+        // Every frame of every window reaches the overviews of all screens: those not showing
+        // it let it pass, unless it is one they should show and do not yet.
+        if (const Toplevel* window = m_toplevels.find(id); window && showsWindow(*window))
+            relayout();
+        return;
+    }
+    const Toplevel* window = m_toplevels.find(id);
+    if (window && layoutSize(*window) != slot->laidOut)
+        relayout();
+    else
+        redraw();
+}
+
+const QImage& Overview::closeButton(bool hovering) const
+{
+    // Drawn once by the processor, smooth, and then as it is on every frame.
+    QImage& button = m_closeButtons[hovering ? 1 : 0];
+    const qreal ratio = devicePixelRatioF();
+    if (!button.isNull() && button.devicePixelRatio() == ratio)
+        return button;
+    const auto& colors = tde::theme::colors();
+    button = QImage(QSize(CloseSize, CloseSize) * ratio, QImage::Format_ARGB32_Premultiplied);
+    button.setDevicePixelRatio(ratio);
+    button.fill(Qt::transparent);
+    QPainter painter(&button);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(hovering ? colors.closeHover : colors.header);
+    painter.drawEllipse(QRectF(0, 0, CloseSize, CloseSize));
+    painter.setPen(QPen(hovering ? Qt::white : colors.text, 1.5, Qt::SolidLine, Qt::RoundCap));
+    const QPointF c(CloseSize / 2.0, CloseSize / 2.0);
+    constexpr qreal s = 4.0;
+    painter.drawLine(c + QPointF(-s, -s), c + QPointF(s, s));
+    painter.drawLine(c + QPointF(-s, s), c + QPointF(s, -s));
+    return button;
 }
 
 void Overview::redraw()
@@ -484,21 +534,18 @@ void Overview::paint(QPainter& painter)
         painter.setOpacity(opacity);
 
         if (hovered) {
-            painter.setPen(QPen(colors.accent, 3));
-            painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(preview.adjusted(-4, -4, 4, 4), Radius + 3, Radius + 3);
+            m_canvas->drawRounded(painter,
+                {.rect = preview.adjusted(-5.5, -5.5, 5.5, 5.5),
+                    .radius = Radius + 4.5,
+                    .border = colors.accent,
+                    .borderWidth = 3});
         }
-
-        QPainterPath shape;
-        shape.addRoundedRect(preview, radius, radius);
-        if (window.preview.isNull()) {
-            paintPlaceholder(painter, shape);
-        } else {
-            painter.save();
-            painter.setClipPath(shape);
-            painter.drawImage(preview, window.preview);
-            painter.restore();
-        }
+        if (window.livePreview)
+            m_canvas->drawRounded(painter, {.rect = preview, .radius = radius, .buffer = window.livePreview.get()});
+        else if (!window.preview.isNull())
+            m_canvas->drawRounded(painter, {.rect = preview, .radius = radius, .image = &window.preview});
+        else
+            m_canvas->drawRounded(painter, {.rect = preview, .radius = radius, .fill = colors.window});
 
         painter.setOpacity(shown);
         painter.setPen(hovered ? colors.text : colors.dimText);
@@ -506,16 +553,8 @@ void Overview::paint(QPainter& painter)
             painter.fontMetrics().elidedText(window.displayName(), Qt::ElideRight, slot->title.width()));
         painter.setOpacity(1);
 
-        if (hovered) {
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(m_hoveringClose ? colors.closeHover : colors.header);
-            painter.drawEllipse(slot->closeButton);
-            painter.setPen(QPen(m_hoveringClose ? Qt::white : colors.text, 1.5, Qt::SolidLine, Qt::RoundCap));
-            const QPointF c = QRectF(slot->closeButton).center();
-            constexpr qreal s = 4.0;
-            painter.drawLine(c + QPointF(-s, -s), c + QPointF(s, s));
-            painter.drawLine(c + QPointF(-s, s), c + QPointF(s, -s));
-        }
+        if (hovered)
+            painter.drawImage(slot->closeButton, closeButton(m_hoveringClose));
     }
 
     // A window being dragged, or dragged here from another screen, under the pointer.
@@ -523,25 +562,21 @@ void Overview::paint(QPainter& painter)
         const Toplevel* held = m_toplevels.find(id);
         if (!held)
             return;
-        const QSizeF natural = held->preview.isNull() ? QSizeF(PlaceholderSize) : QSizeF(held->preview.size());
+        const QSize picture = held->livePreview ? held->livePreview->size() : held->preview.size();
+        const QSizeF natural = picture.isEmpty() ? QSizeF(PlaceholderSize) : QSizeF(picture);
         const QSizeF size = natural.scaled(QSizeF(width, width), Qt::KeepAspectRatio);
         QRectF place(QPointF(), size);
         place.moveCenter(at);
-        QPainterPath shape;
-        shape.addRoundedRect(place, Radius, Radius);
         painter.setOpacity(0.85);
-        if (held->preview.isNull()) {
-            paintPlaceholder(painter, shape);
-        } else {
-            painter.save();
-            painter.setClipPath(shape);
-            painter.drawImage(place, held->preview);
-            painter.restore();
-        }
+        if (held->livePreview)
+            m_canvas->drawRounded(painter, {.rect = place, .radius = Radius, .buffer = held->livePreview.get()});
+        else if (!held->preview.isNull())
+            m_canvas->drawRounded(painter, {.rect = place, .radius = Radius, .image = &held->preview});
+        else
+            m_canvas->drawRounded(painter, {.rect = place, .radius = Radius, .fill = colors.window});
         painter.setOpacity(1);
-        painter.setPen(QPen(colors.accent, 2));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawPath(shape);
+        m_canvas->drawRounded(painter,
+            {.rect = place.adjusted(-1, -1, 1, 1), .radius = Radius + 1, .border = colors.accent, .borderWidth = 2});
     };
     if (m_dragging) {
         const auto slot = std::ranges::find(m_slots, m_pressed, &Slot::id);
@@ -550,9 +585,8 @@ void Overview::paint(QPainter& painter)
     }
     if (m_dropId != 0) {
         // The whole screen is where it goes.
-        painter.setPen(QPen(colors.accent, 4));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawRoundedRect(QRectF(rect()).adjusted(2, 2, -2, -2), Radius, Radius);
+        m_canvas->drawRounded(
+            painter, {.rect = QRectF(rect()), .radius = Radius + 2, .border = colors.accent, .borderWidth = 4});
         drawHeld(m_dropId, m_dropPos, 240);
     }
 }

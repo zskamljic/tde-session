@@ -99,6 +99,8 @@ void Toplevels::global(void* data, wl_registry* registry, uint32_t name, const c
             bind.operator()<ext_image_copy_capture_manager_v1>(ext_image_copy_capture_manager_v1_interface, 1));
     } else if (std::strcmp(interface, tde_window_info_manager_v1_interface.name) == 0) {
         self->m_info.reset(bind.operator()<tde_window_info_manager_v1>(tde_window_info_manager_v1_interface, 2));
+    } else if (std::strcmp(interface, zwp_linux_dmabuf_v1_interface.name) == 0 && version >= 3) {
+        self->m_dmabuf.reset(bind.operator()<zwp_linux_dmabuf_v1>(zwp_linux_dmabuf_v1_interface, 3));
     }
 }
 
@@ -242,6 +244,8 @@ void Toplevels::startLive()
 {
     if (!m_sources || !m_copier || !m_shm)
         return;
+    if (!m_dmabufs && m_dmabuf)
+        m_dmabufs = std::make_unique<Dmabufs>(m_dmabuf.release(), m_display);
     for (const auto& window : m_shown) {
         if (!window->entry || window->live)
             continue;
@@ -249,19 +253,25 @@ void Toplevels::startLive()
             m_sources.get(), window->entry->handle.get());
         window->live = std::make_unique<ImageCopy>(
             m_shm.get(), m_copier.get(), source,
-            [this, shown = window.get()](QImage image) { liveFrame(*shown, std::move(image)); }, true);
+            [this, shown = window.get()](Picture picture) { liveFrame(*shown, std::move(picture)); }, true,
+            m_dmabufs.get());
     }
     flush();
 }
 
-void Toplevels::liveFrame(Toplevel& window, QImage image)
+void Toplevels::liveFrame(Toplevel& window, Picture picture)
 {
-    if (image.isNull()) {
+    if (picture.isNull()) {
         // It stopped, as the window went away; nothing of the copy may run after this.
         window.live.reset();
         return;
     }
-    window.preview = std::move(image);
+    if (picture.buffer) {
+        window.livePreview = std::move(picture.buffer);
+    } else {
+        window.preview = std::move(picture.image);
+        window.livePreview.reset();
+    }
     emit previewChanged(window.id);
     // The next picture, once the window shows something new, but not more often than this.
     constexpr int Interval = 40; // ms
@@ -316,7 +326,7 @@ void Toplevels::refresh(QObject* context, std::function<void()> ready)
             auto* source = ext_foreign_toplevel_image_capture_source_manager_v1_create_source(
                 m_sources.get(), window->entry->handle.get());
             window->capture = std::make_unique<ImageCopy>(m_shm.get(), m_copier.get(), source,
-                [this, shown = window.get()](QImage image) { captured(*shown, std::move(image)); });
+                [this, shown = window.get()](Picture picture) { captured(*shown, std::move(picture.image)); });
         }
         if (!window->info && m_info) {
             window->info.reset(tde_window_info_manager_v1_get_info(m_info.get(), window->entry->handle.get()));
@@ -350,6 +360,7 @@ void Toplevels::captured(Toplevel& window, QImage image)
     window.capture.reset();
     if (!image.isNull()) {
         window.preview = std::move(image);
+        window.livePreview.reset();
         emit previewChanged(window.id);
     }
     checkRefreshed();

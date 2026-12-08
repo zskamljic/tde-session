@@ -5,10 +5,12 @@
 
 #include <Catalog.hpp>
 
+#include <QImage>
 #include <QPoint>
 #include <QRect>
 #include <QWidget>
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -30,6 +32,7 @@ struct Slot {
     QRect preview;
     QRect title;
     QRect closeButton;
+    QSize laidOut; // the size of the window it was laid out for
 };
 
 // Lays windows of the given sizes out in rows, as large as the area allows but never larger
@@ -92,11 +95,18 @@ private:
     // The windows over the desktop, on the canvas, which redraw() has drawn again.
     void paint(QPainter& painter);
     void redraw();
+    // The button closing a window, drawn under the pointer or not.
+    const QImage& closeButton(bool hovering) const;
     bool showingApps() const;
     void updateMode();
     bool handleKey(QKeyEvent* event);
     void launch(const Application* app);
     void relayout();
+    // A new picture of the window `id` came: drawn again where it shows, laid out again if its
+    // size changed.
+    void previewChanged(quint64 id);
+    // The size `window` takes part in the layout with.
+    QSize layoutSize(const Toplevel& window) const;
     const Slot* slotAt(QPoint pos) const;
     void setHovered(quint64 id);
     void activate(quint64 id);
@@ -136,6 +146,7 @@ private:
     quint64 m_dropId = 0;
     QPoint m_dropPos;
     std::vector<QGraphicsOpacityEffect*> m_fades; // of the search, the button and the grid
+    mutable std::array<QImage, 2> m_closeButtons; // see closeButton()
 };
 
 } // namespace argus

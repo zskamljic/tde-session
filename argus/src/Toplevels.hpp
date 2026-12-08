@@ -57,6 +57,9 @@ struct Toplevel {
     QString title;
     QString appId;
     QImage preview;
+    // Newer than `preview` while set: what it shows now, in the graphics card's memory, where
+    // only the overview draws it from.
+    std::shared_ptr<const DmaBuffer> livePreview;
     // Where it is on the screen, in the coordinates of the output layout; empty when not known.
     QRect frame;
     int recency = -1; // 0 for the window used last; -1 when not known
@@ -141,7 +144,7 @@ private:
     void pair();
     void captured(Toplevel& window, QImage image);
     void startLive();
-    void liveFrame(Toplevel& window, QImage image);
+    void liveFrame(Toplevel& window, Picture picture);
     void located(Toplevel& window, const QRect& frame, int recency, bool minimized);
     bool isRefreshing() const;
     void checkRefreshed(bool waitedLongEnough = false);
@@ -157,6 +160,8 @@ private:
     Proxy<ext_foreign_toplevel_image_capture_source_manager_v1> m_sources;
     Proxy<ext_image_copy_capture_manager_v1> m_copier;
     Proxy<tde_window_info_manager_v1> m_info;
+    Proxy<zwp_linux_dmabuf_v1> m_dmabuf; // until m_dmabufs takes it
+    std::unique_ptr<Dmabufs> m_dmabufs; // for live pictures, made the first time
 
     std::vector<std::unique_ptr<Toplevel>> m_shown;
     std::vector<std::unique_ptr<ListEntry>> m_entries;

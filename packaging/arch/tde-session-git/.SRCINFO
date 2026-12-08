@@ -15,7 +15,9 @@ pkgbase = tde-session-git
 	depends = glibc
 	depends = layer-shell-qt
 	depends = libcanberra
+	depends = libdrm
 	depends = libgcc
+	depends = libglvnd
 	depends = libinput
 	depends = libpulse
 	depends = libsecret
@@ -23,6 +25,7 @@ pkgbase = tde-session-git
 	depends = libtde>=0.4.0
 	depends = libxkbcommon
 	depends = lua
+	depends = mesa
 	depends = openssh
 	depends = pam
 	depends = pango
