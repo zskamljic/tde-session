@@ -1,8 +1,9 @@
 #%PAM-1.0
-# greetd's PAM service for the login screen itself, which runs as the greeter user: copy it to
-# /etc/pam.d/greetd-greeter. Without it greetd takes the service of those who log in for the
-# greeter too, and the login screen would start a keyring of its own that nothing unlocks.
-# greetd asks the greeter for no password; its credentials are set up all the same.
+# greetd's PAM service for the login screen itself, which runs as the greeter user; installed
+# as /usr/lib/pam.d/greetd-greeter. Without it greetd takes the service of those who log in for
+# the greeter too, and the login screen would start a keyring of its own that nothing unlocks.
+# greetd asks the greeter for no password; its credentials are set up all the same. It lets
+# anyone in, so it must never be copied to /etc/pam.d/greetd.
 
 auth       required     pam_permit.so
 account    include      system-local-login

@@ -101,9 +101,12 @@ none. To switch from GDM:
 sudo pacman -S greetd
 sudo cp /usr/share/tde/charon/greetd.toml /etc/greetd/config.toml
 sudo cp /usr/share/tde/charon/greetd.pam /etc/pam.d/greetd
-sudo cp /usr/share/tde/charon/greetd-greeter.pam /etc/pam.d/greetd-greeter
 sudo systemctl disable gdm && sudo systemctl enable greetd
 ```
+
+The login screen's own PAM service, which asks for no password, comes installed as
+`/usr/lib/pam.d/greetd-greeter`; a copy left in `/etc/pam.d/greetd-greeter` by earlier versions
+can be removed.
 
 Charon runs in Atlas (`tde-atlas --greeter tde-charon`) as greetd's `greeter` user, which cannot
 read anyone's settings. As with GDM, where `monitors.xml` is copied by hand, the displays are

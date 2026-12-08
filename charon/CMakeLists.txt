@@ -56,7 +56,11 @@ configure_file(data/tmpfiles.conf.in tmpfiles.conf @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/tmpfiles.conf DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/tmpfiles.d
     RENAME tde-charon.conf)
 # Examples of greetd's configuration and PAM service, to copy over its own.
-install(FILES data/greetd.toml data/greetd.pam data/greetd-greeter.pam DESTINATION ${CMAKE_INSTALL_DATADIR}/tde/charon)
+install(FILES data/greetd.toml data/greetd.pam DESTINATION ${CMAKE_INSTALL_DATADIR}/tde/charon)
+# The login screen's own PAM service, which asks for no password, goes where PAM looks after
+# /etc/pam.d. It is never copied by hand, so it cannot end up in place of the one for those
+# who log in.
+install(FILES data/greetd-greeter.pam DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/pam.d RENAME greetd-greeter)
 
 if(TDE_SESSION_BUILD_TESTS)
     add_executable(tst_charon tests/tst_charon.cpp)
