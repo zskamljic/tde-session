@@ -44,6 +44,9 @@ private:
     // Where the window's parts are, in the coordinates of its capture tree.
     wlr_box extents() const;
     double scale() const;
+    // Buffers for the window at the size it is drawn at now, the copies told of them if it
+    // changed.
+    void fit();
     // The window drawn into a buffer of the swapchain; null when there is nothing to draw.
     LockedBuffer render();
 

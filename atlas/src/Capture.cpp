@@ -115,6 +115,11 @@ void WindowCapture::start()
 {
     // A copy starting wants a frame at once, whatever the others had.
     m_damaged = true;
+    fit();
+}
+
+void WindowCapture::fit()
+{
     m_extents = extents();
     m_scale = scale();
     const int width = int(std::ceil(m_extents.width * m_scale));
@@ -167,7 +172,7 @@ void WindowCapture::frame()
     m_damaged = false;
     m_waiting = false;
     // The window may have changed size since; the copies then take the new one.
-    start();
+    fit();
     const LockedBuffer buffer = render();
     if (!buffer)
         return;
@@ -180,7 +185,7 @@ void WindowCapture::frame()
 
 LockedBuffer WindowCapture::snapshot(wlr_box& extents)
 {
-    start();
+    fit();
     extents = m_extents;
     return render();
 }

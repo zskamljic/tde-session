@@ -67,7 +67,16 @@ wlr_ext_image_capture_source_v1* View::captureSource()
 
 void View::damaged()
 {
-    if (m_capture)
+    if (!m_capture)
+        return;
+    // A commit that changed nothing to see (some programs commit only to be told when to
+    // draw next) takes no new picture. Surfaces within the window may bring theirs along with
+    // a commit that changed nothing of its own, which cannot be told from here: a window with
+    // any takes one with every commit.
+    const wlr_surface* root = surface();
+    const bool unchanged = root && !pixman_region32_not_empty(&root->buffer_damage)
+        && wl_list_empty(&root->current.subsurfaces_below) && wl_list_empty(&root->current.subsurfaces_above);
+    if (!unchanged)
         m_capture->damage();
 }
 
