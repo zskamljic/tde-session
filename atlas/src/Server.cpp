@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 
 #include <signal.h>
 #include <sys/wait.h>
@@ -153,6 +154,17 @@ void Server::spawn(const std::string& command, const std::string& argument)
     }
     if (child > 0)
         waitpid(child, nullptr, 0);
+}
+
+void Server::launch(std::string_view name, std::string_view command)
+{
+    // Whatever runs in the session's own scope goes with the compositor when systemd-oomd, short
+    // of memory, ends that scope; a terminal and all that was started in it once took the whole
+    // desktop that way. In a scope of its own, only the program goes. The shell's process id
+    // makes the name unique, as GNOME's does.
+    spawn(std::format("if command -v systemd-run >/dev/null; then exec systemd-run --user --scope --quiet --collect "
+                      "--unit=app-tde-{}-$$.scope -- {}; else exec {}; fi",
+        name, command, command));
 }
 
 // Outputs -------------------------------------------------------------------------------

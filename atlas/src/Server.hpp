@@ -13,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace atlas {
@@ -61,6 +62,9 @@ public:
     // Runs `command` with the shell, detached from the compositor, `argument` as its $1 when
     // given.
     static void spawn(const std::string& command, const std::string& argument = {});
+    // Runs `command` as an application of its own: in a systemd scope named after `name`, when
+    // systemd is there, so that it and whatever it starts are not counted as the session.
+    static void launch(std::string_view name, std::string_view command);
     // At the login screen, the compositor runs only the greeter: no bar, overview or X11, and
     // no key does anything but switch terminals and change levels. Displays are laid out as
     // the settings it was given say, which the bar does in a session.

@@ -671,7 +671,7 @@ bool Server::runBinding(const wlr_keyboard& keyboard, uint32_t modifiers, xkb_ke
         }
         switch (sym) {
         case XKB_KEY_t:
-            spawn("tde-session --terminal");
+            launch("terminal", "tde-session --terminal");
             return true;
         case XKB_KEY_Delete:
             terminate();
@@ -726,7 +726,7 @@ bool Server::runBinding(const wlr_keyboard& keyboard, uint32_t modifiers, xkb_ke
             spawn("tde-argus --applications");
             return true;
         case XKB_KEY_e:
-            spawn("ariadne");
+            launch("ariadne", "ariadne");
             return true;
         case XKB_KEY_l:
             // Through the bar, which knows how the lock screen is wanted.
@@ -774,7 +774,7 @@ bool Server::runBinding(const wlr_keyboard& keyboard, uint32_t modifiers, xkb_ke
         spawn("tde-argus --applications");
         return true;
     case XKB_KEY_XF86Tools:
-        spawn("tde-daedalus");
+        launch("daedalus", "tde-daedalus");
         return true;
     case XKB_KEY_XF86Sleep:
         spawn("systemctl suspend");

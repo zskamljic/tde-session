@@ -144,6 +144,10 @@ Switching users while one is logged in is not possible with greetd.
 | Ctrl+Alt+Delete | Log out |
 | Ctrl+Alt+F1…F12 | Switch to another virtual terminal |
 
+The terminal, Files and Settings these keys open each start in a systemd scope of their own, as
+applications from Argus and the bar do, so that when systemd-oomd ends something for want of
+memory, it ends that program and what was started in it, not the whole session.
+
 Dragging a window to the top edge maximizes it, to a side edge fills that half of the screen,
 and into a corner, or against an edge within an eighth of the screen of one, fills that quarter;
 a preview shows the place, which the window grows into; Super and a drag moves a window from
