@@ -54,6 +54,6 @@ pkgbase = tde-session
 	optdepends = accountsservice: names and pictures of people on the login screen
 	optdepends = xorg-xinit: X11 sessions from the login screen
 	source = tde-session-0.4.3.tar.gz::https://github.com/zskamljic/tde-session/archive/refs/tags/v0.4.3.tar.gz
-	sha256sums = SKIP
+	sha256sums = 6a345c661aa3c361d8fb94f38a2b843b6d5513a995fa69efd296b72f9ef44a9a
 
 pkgname = tde-session
